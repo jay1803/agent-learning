@@ -14,7 +14,7 @@ export default defineConfig({
       tagline: '每篇都附原文链接',
       manifestDescription: '关于 AI Agent 的文章摘要，支持离线阅读。',
       rssDescription: '关于 AI Agent 的文章摘要。',
-      features: { stats: true },
+      features: { stats: true, markRead: true, listen: 'cloud' },
       nav: [
         { label: '统计', href: '/stats/' },
         { label: '关于', href: '/about/' },

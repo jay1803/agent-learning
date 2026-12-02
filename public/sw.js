@@ -1,8 +1,8 @@
 // Pages are read from local storage first. Refresh is an explicit network update.
 // Bump both when the page markup changes (e.g. a theme redesign): pages are served
 // cache-first, so readers keep seeing old HTML until the page cache is replaced.
-const PAGE_CACHE = 'agent-learning-pages-v3';
-const SHELL_CACHE = 'agent-learning-shell-v6';
+const PAGE_CACHE = 'agent-learning-pages-v4';
+const SHELL_CACHE = 'agent-learning-shell-v7';
 const scope = new URL(self.registration.scope);
 const home = scope.pathname;
 const offline = `${home}offline/`;
