@@ -1,8 +1,8 @@
-// Pages are read from local storage first. Refresh is an explicit network update.
-// Bump both when the page markup changes (e.g. a theme redesign): pages are served
-// cache-first, so readers keep seeing old HTML until the page cache is replaced.
-const PAGE_CACHE = 'agent-learning-pages-v4';
-const SHELL_CACHE = 'agent-learning-shell-v7';
+// Pages are network-first: always fresh while online; the cache (recent pages saved at
+// install + posts the feed prefetches + every page visited) is only an offline fallback.
+// Bump both cache names when page markup changes so offline copies are replaced.
+const PAGE_CACHE = 'agent-learning-pages-v5';
+const SHELL_CACHE = 'agent-learning-shell-v8';
 const scope = new URL(self.registration.scope);
 const home = scope.pathname;
 const offline = `${home}offline/`;
@@ -35,7 +35,7 @@ self.addEventListener('install', (event) => {
     (async () => {
       const shell = await caches.open(SHELL_CACHE);
       await shell.addAll([offline, ...appAssets]);
-      await saveRecentPages();
+      await saveRecentPages().catch(() => {}); // offline extras; never block install
     })()
   );
   self.skipWaiting();
@@ -95,30 +95,38 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     (async () => {
       const key = pageKey(url);
-      const saved = (await caches.open(PAGE_CACHE)).match(key);
-      const shell = (await caches.open(SHELL_CACHE)).match(key);
-      const cached = (await saved) || (await shell);
-      if (cached) return cached;
-
+      const pages = await caches.open(PAGE_CACHE);
+      const cachedPage = async () => (await pages.match(key)) || (await caches.open(SHELL_CACHE)).match(key);
       try {
-        const response = await fetch(request);
+        const response = await fetchWithTimeout(request, 8000);
         if (isHtml(response)) {
           try {
-            await (await caches.open(PAGE_CACHE)).put(key, response.clone());
+            await pages.put(key, response.clone());
           } catch {
             // A full device cache should not prevent online reading.
           }
         }
         return response;
       } catch {
-        if (navigation) {
-          return (await caches.match(offline)) || Response.error();
-        }
+        // Offline (or a very slow network): serve the saved copy if there is one.
+        const cached = await cachedPage();
+        if (cached) return cached;
+        if (navigation) return (await caches.match(offline)) || Response.error();
         return Response.error();
       }
     })()
   );
 });
+
+function fetchWithTimeout(request, ms) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout')), ms);
+    fetch(request).then(
+      (r) => (clearTimeout(timer), resolve(r)),
+      (e) => (clearTimeout(timer), reject(e))
+    );
+  });
+}
 
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'CACHE_POSTS') {
@@ -152,34 +160,4 @@ self.addEventListener('message', (event) => {
     return;
   }
 
-  if (event.data?.type !== 'REFRESH') return;
-  let target;
-  try {
-    target = new URL(event.data.url);
-  } catch {
-    event.ports[0]?.postMessage({ ok: false });
-    return;
-  }
-  if (!inScope(target)) {
-    event.ports[0]?.postMessage({ ok: false });
-    return;
-  }
-
-  event.waitUntil(
-    (async () => {
-      try {
-        await saveRecentPages((done, total) =>
-          event.ports[0]?.postMessage({ progress: `${done}/${total} pages saved` })
-        );
-        if (pageKey(target) !== pageKey(new URL(home, scope.origin))) {
-          const response = await fetch(pageKey(target), { cache: 'no-store' });
-          if (!isHtml(response)) throw new Error('Could not refresh current page');
-          await (await caches.open(PAGE_CACHE)).put(pageKey(target), response);
-        }
-        event.ports[0]?.postMessage({ ok: true });
-      } catch {
-        event.ports[0]?.postMessage({ ok: false });
-      }
-    })()
-  );
 });
