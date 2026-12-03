@@ -1,7 +1,7 @@
 // Pages are network-first: always fresh while online; the cache (recent pages saved at
 // install + posts the feed prefetches + every page visited) is only an offline fallback.
 // Bump both cache names when page markup changes so offline copies are replaced.
-const PAGE_CACHE = 'agent-learning-pages-v6';
+const PAGE_CACHE = 'agent-learning-pages-v7';
 const SHELL_CACHE = 'agent-learning-shell-v8';
 const scope = new URL(self.registration.scope);
 const home = scope.pathname;
